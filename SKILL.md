@@ -19,7 +19,7 @@ A silent showcase of a region's history over a long span: a map of the region on
 - The terrain base is slightly darkened so map text stays readable.
 - The map is driven by year: at every territorial change year in the data (not only key years) the map updates, with a short smooth transition (border fade / crossfade, about half a second), never a hard jump. In a stretch with no change year the map holds that year's state and does not move on its own.
 - Territory polygons must not overlap — they must share a border, not cover each other. Where they overlap, the later-drawn state covers the earlier one, and the border line is drawn on top of another state's fill, reading as a stray line inside one country. No colour change fixes this. (Root causes to check: a region tile assigned wholesale to a later state while a smaller state's own polygon still sits inside that tile; a polygon that extends into a neighbour after an audit correction.) Fix the data (carve the smaller state out of the tile, or trim the polygon) or the draw order.
-- A non-key state with no fill still draws its border — check every non-key state's border against every key state it touches. A border drawn on a key state's fill reads as a stray line inside that key state, even though the two states have different colours.
+- A non-key state gets no fill and no border — name only, with the bare terrain showing through. Do not draw a border for a non-key state: in a crowded area dozens of small states' borders merge into solid patches that read as filled territory, and a border drawn on a key state's fill reads as a stray line inside that key state.
 - Borders are thin and light; labels only where they fit, never overlapping; in crowded areas, label the large states first.
 - Check fronts and borders against a reference for every segment; do not draw a straight line where the real line bends. Clip every front line and arrow to the landmass it describes — keep fronts and arrows out of neighbouring countries and out of the sea.
 - When the user points out one map error, self-check every analogous case across the whole film to the same standard before reporting the fix.
@@ -38,7 +38,8 @@ A silent showcase of a region's history over a long span: a map of the region on
 ## The timeline
 
 - The timeline is one long strip sliding under a fixed triangle. The triangle never moves (it sits at the centre of the frame); the strip slides underneath it, and the current year is always aligned to the triangle.
-- The scale is fixed and linear for the whole video (one year equals a fixed number of pixels) and never changes mid-video. Do not vary the speed by information density — a slow ancient stretch and a fast dense stretch run at the same fixed pace (varying speed by density was considered and rejected: it makes the strip unreadable at high speed and breaks the fixed scale).
+- The scale is dynamic: the strip is divided into segments by the key years, and each segment's pixel length is set by its year span and event density — a long span with few events is compressed, a short span with many events is expanded — so that several key events are always visible in one screen width. Within a segment the scale is linear; across segments it is piecewise linear (year to strip pixel is a cumulative sum over segments). Each segment keeps its fixed duration, and the triangle stays fixed at the centre — only the strip's scale changes, never the pacing.
+- Each segment's pixel length is clamped between a minimum and a maximum (a long span is capped, a short span is floored), and no segment is shorter than a hard floor of 20 pixels. The floor matters: a segment shorter than the gap between two ticks would put two ticks on different scales and make the scale ambiguous to the viewer.
 - The timeline spans the full width of the frame, edge to edge. Sliding left, the strip exits at the left edge and new strip enters at the right edge.
 - Only key states get bands. Non-key states do not enter the timeline; they appear on the map only.
 - No lane lines, no reserved empty lanes. However many key states are alive at a moment, that many bands fill the whole timeline height with zero gaps. When a state is founded or falls, the bands re-divide from that year onward — never reserve space in advance.
@@ -50,7 +51,9 @@ A silent showcase of a region's history over a long span: a map of the region on
 - The full label is drawn in the piece that contains the whole-band midpoint, sized by that piece. If it spills past that piece into neighbouring pieces of the same state, its vertical position must keep it inside the state's band in every interval it covers (neighbouring pieces sit at different heights). If no size down to the smallest readable size keeps it on the band, the state gets bare names only — record this as an explicit fallback, never silently place the label off-centre.
 - Band labels are pure white, sized by the band piece's area (wider and taller pieces get larger type), and capped so they never overflow the piece. The white playhead line crosses the text as before — do not break the line around labels.
 - No dark bar or strip below the bands: the axis follows directly under the bands. If the bar is removed from a layer, remove it from every layer it appears in (it is drawn in multiple layers; removing it from one leaves it in the others). Removing it leaves a gap between the band bottom and the axis — decide whether the axis moves up; do not leave a blank band. There is also a soft shadow under the whole timeline extending below the bands — confirm whether it stays or goes when the bar is removed; do not leave a stray shadow that reads as a bar.
-- Axis ticks at a fixed interval, year labels at a wider fixed interval (labels too close together overlap). Year labels at the sliding edges are clipped — that is inherent to a sliding strip.
+- The axis carries only division-point ticks: every scale-change division point gets a tick and a year label, and there are no other ticks. A tick without a year is never drawn, and a year is never labelled without a tick. Each division point is the last tick of the previous scale — the scale before it and the scale after it meet at that tick, so the viewer can tell the scale differs on either side. Ticks are at least 20 pixels apart, matching the 20-pixel segment floor, so no two adjacent ticks ever straddle different scales.
+- Axis ticks are short white vertical marks and year labels are white sans-serif type with a dark outline, on the main row just below the axis. There is no separate year row below the axis — the axis row is the only place years are written on the timeline.
+- Year labels at the sliding edges are clipped — that is inherent to a sliding strip.
 - The same text is written only once on the timeline — never repeat a label in the same stretch.
 
 ### Labelling — centre by ink, not by the font box
@@ -64,7 +67,7 @@ A silent showcase of a region's history over a long span: a map of the region on
 
 - A state enters the timeline only if it ruled the whole region, or the entire north, or the entire south at the time. A state that ruled only part of the north or part of the south stays map-only: it is labelled on the map but gets no band and no introduction.
 - This is an editorial standard, not a historiographical law. Borderline cases are flagged for the user to review; do not silently promote or demote a state.
-- A container dynasty — a dynasty that sits above several parallel states as their common sovereign, rather than competing with them as one state among others — gets no band. Mark it on the timeline with only two vertical lines (founding and fall). Draw the dynasty AND the states inside it on the map; mark the dynasty's and the states' key years on the timeline.
+- A container dynasty — a dynasty that sits above several parallel states as their common sovereign, rather than competing with them as one state among others — gets no band and no map territory. Mark it on the timeline with only two vertical lines (founding and fall), drawn on the sliding strip so they sit under the triangle during those segments, and give it an introduction and a ruler panel at both the founding and the fall, exactly as a banded state gets. The states inside it are drawn on the map and enter the timeline as key states in their own right; mark the dynasty's and the states' key years on the timeline.
 - Whether a renamed, interrupted, or restored polity counts as a new state or as a continuation is decided in the dataset and flagged for the user; do not merge or split silently.
 
 ## Introductions and ruler panels
@@ -75,7 +78,8 @@ A silent showcase of a region's history over a long span: a map of the region on
 - When a state falls to a newly founded state, the introduction names both ("in this year, this person founded this state, and that state fell") and the ruler panel shows the NEW state's list.
 - When a founding and a fall happen in the same year, the introduction covers both, and the ruler panel shows the new state's list.
 - At a battle or war key year, the ruler panel shows the WINNER's list.
-- The ruler panel lists that state's rulers (with reign years and names) in the empty space at the side of the frame; two columns when the list is long. It has no background, is transparent, has no frame — only text with a dark outline. Where no reliable list exists, it shows "no references" rather than inventing one.
+- The ruler panel lists that state's rulers (with reign years and names) in the empty space at the side of the frame. It has no background, is transparent, has no frame — only text with a dark outline. Where no reliable list exists, it shows "no references" rather than inventing one.
+- The panel's columns are tiered by the number of rows: a short list uses one column, a longer list two columns, a still longer list three columns, and the longest lists four columns. Prefer adding a column over shrinking the type — the type never goes below a readable floor. Widen the panel leftward to fit more columns rather than shrinking the type.
 - The period title sits at the bottom right, above the timeline, with no underline. It changes with the period: the title is the title of the period the current year belongs to, and it changes the moment the period changes. Define the period titles as an ordered list of (start year, title) covering the whole range with no gaps; the title for a year is the last entry whose start year is not after that year.
 - The current year is shown at the bottom right, above the period title, in a conspicuous colour (gold), bold, with a dark outline. It is never placed in the middle or lower centre of the frame.
 
@@ -99,7 +103,7 @@ A silent showcase of a region's history over a long span: a map of the region on
 
 - There is no duration limit: the video runs until every introduction is done. Its length is decided by the number of key years.
 - The founding AND the fall of every key state both count as key years, and each key year gets one segment. Several events in the same year share one segment, and the introduction covers them all.
-- Each segment is a fixed duration (4 seconds), sliding at a uniform speed, the triangle moving continuously without stopping or jumping. A one-year difference still gets a full segment. The segment shows that segment's starting event's introduction.
+- Each segment is a fixed duration (4 seconds), sliding at a uniform speed within the segment, the triangle moving continuously without stopping or jumping. A one-year difference still gets a full segment. The segment shows that segment's starting event's introduction.
 - The opening is a fixed-duration title card (5 seconds): the title on screen, mysterious, with background music, no narration, no introduction.
 - A final hold of one segment's duration closes the video on the last event.
 - Verify each event's on-screen duration by frame inspection — event text, ruler panel, and highlight must all switch on the same frame — not only by the config. The config saying a fixed duration does not prove the viewer sees that duration.
@@ -130,23 +134,25 @@ A silent showcase of a region's history over a long span: a map of the region on
 - Verify each event's on-screen duration by frame inspection, and verify every map label sits inside its own fill by inspecting the rendered frames at several sampled years.
 - When the user points out one error, self-check every analogous case across the whole film to the same standard before reporting the fix — check all drawing sites, all label positions, all adjacent pairs, all segments, not just the one they pointed at. Report what else was found, not only the one fix.
 - A video with known problems does not ship — fix it properly even if it delays delivery. Quality is a hard gate; output frequency is flexible.
-- Do not adopt a technique from a reference video without deciding it explicitly. In particular: do not vary the pacing by information density, and do not use an existing commercial track for the music — both were considered and rejected for this format.
+- Do not adopt a technique from a reference video without deciding it explicitly. In particular: do not use an existing commercial track for the music — it was considered and rejected for this format.
 
 ## Format parameters
 
 These settings define the format; keep them the same across every video made with this skill unless the user changes them.
 
 - Frame 1920x1080, 24fps, silent.
-- Timeline scale: 1 year = 10 pixels, fixed and linear for the whole video.
-- One segment per key year: 4 seconds (96 frames at 24fps), uniform speed; a final hold of 4 seconds closes the video.
+- Timeline scale (dynamic): per segment, pixel length = clamp(span in years × base, minimum, maximum), with a hard floor of 20 pixels per segment; year to strip pixel is piecewise linear (cumulative over segments). Reference build: base 10 pixels per year, minimum 200 pixels, maximum 300 pixels per segment, floor 20 pixels — so at least 6 key events are visible in any 1920-pixel window. The segment duration stays fixed (4 seconds); only the scale varies.
+- One segment per key year: 4 seconds (96 frames at 24fps), uniform speed within each segment; a final hold of 4 seconds closes the video.
 - Opening title card: 5 seconds.
 - Triangle (playhead): fixed at the horizontal centre of the frame (x=960 on a 1920-wide frame), below the axis pointing up, with a white vertical line from its tip up to the top of the bands.
-- Timeline band area: a fixed height (120px in the reference build); the alive states divide it equally.
-- Axis: tick marks every 10 years, year labels every 20 years, below the axis.
+- Timeline band area: a fixed height (120px in the reference build); the alive states divide it equally, with zero gaps. The axis follows directly under the bands; there is no separate year row below the axis.
+- Axis: only division-point ticks, one per segment boundary, each with a year label; no other ticks and no other year labels. Ticks are white, short (10 pixels above and below the axis), 4 pixels wide; year labels are white sans-serif bold, 28 pixels, with a dark outline, on the main row just below the axis. Ticks are at least 20 pixels apart.
 - Band-label type: pure white, sized by the band piece's area, capped at about 28px so it never overflows the piece; the smallest readable size is 12px — below that, the state gets a bare name only.
 - Event text: bright gold (#FFB300), serif bold, 56px, top centre, dark outline, no box; repositioned in the frame as needed.
 - Period title: bottom right, above the timeline, no underline.
 - Current-year label: bottom right, above the period title, gold, 44px bold, dark outline.
 - Territory fills: semi-opaque (alpha about 210 of 255) so the terrain shows through; highlighted states full saturation with a bright border; other key states dimmed (alpha about 150); terrain base slightly darkened (brightness about 0.85) so map text stays readable.
 - Map projection: linear in longitude and latitude (a real terrain base in equirectangular projection), so a year-to-pixel mapping is exact with no fitting error.
+- Ruler panel columns (reference build): 1 column for up to 4 rows, 2 columns up to 15 rows, 3 columns up to 30 rows, 4 columns beyond 30 rows; type 30px (1 column), 24px (2 columns), 20px (3–4 columns) and never below 20px; row heights 52px (1–2 columns), 36px (3–4 columns).
+- Container-dynasty markers: white vertical lines, 5 pixels wide, spanning the whole band area down to just below the axis, drawn on the sliding strip at the founding and fall years.
 - Territory change transition: about 0.5s crossfade.
