@@ -31,9 +31,10 @@ A silent showcase of a region's history over a long span: a map of the region on
 - A state too small to fit even the smallest label inside gets its name OUTSIDE, joined to the state by a thin leader line to the nearest free spot.
 - Labels never overlap. Leader lines never cross another label or the fixed overlays (ruler panel, event text, title, current-year label).
 - A map label must sit INSIDE its own state's filled territory, never on a neighbour's fill. Verify an in-state label's anchor against the actually-rendered fill (after draw order), not only against its own polygon — an anchor can be inside its own polygon yet covered by a neighbour drawn later when polygons overlap.
-- Leader-line label placement must verify the label does not sit on a neighbouring state's fill. Checking only that it does not overlap placed names, that it avoids fixed zones, and that the leader line does not cross text is NOT enough — most misplaced labels are leader-line labels for small states, so check those first and hardest.
+- Leader-line label placement must verify the label does not sit on a neighbouring state's fill — unless a documented exception permits it (recorded in the engine source, with the reason). Checking only that it does not overlap placed names, that it avoids fixed zones, and that the leader line does not cross text is NOT enough — most misplaced labels are leader-line labels for small states, so check those first and hardest.
 - Non-highlighted labels are dimmed so a name cannot pull the eye away from the highlighted state. Dimming covers the name as well as the fill — a bright name on a dimmed state still pulls the eye.
 - A state's name is placed at the centre of its territory; if the territory is too small for the name, use a leader line to place the name outside — never squeeze it into a neighbour's territory.
+- The residual sweep checks every label anchor for every state and every year (see Data and verification); spot checks alone are not enough.
 
 ## The timeline
 
@@ -127,11 +128,39 @@ A silent showcase of a region's history over a long span: a map of the region on
 - The dataset is audited before the build: every state is checked one by one, none skipped. Corrections go into the merged dataset and the build renders only from that merged, audited dataset — never from a pre-audit or superseded copy. Keep a backup of the pre-merge dataset.
 - A territory that no state covers in a given year is left blank — never filled in by invention. A state whose sources are too thin to draw precisely is drawn as approximate and marked as such in the data, not silently drawn as exact.
 
+### Residual sweep (before every build)
+
+Before any build — and again after any data correction — run a full residual sweep over the whole range and every state (a reusable sweep script, not spot checks). A single pointed-out error is always generalised: the sweep checks the same failure mode everywhere. The sweep covers five checks; a finding is a located item for adjudication (state, year, size or position), not an automatic error — frontier land that genuinely reverts to unclaimed is left blank by design, and each finding is judged against the territory sources before any fix.
+
+- **Label spans match lifetimes.** Every control span must equal its state's lifetime under the half-open rule (a state is drawn through its fall year, so its span ends the year after). Compare per region key against the geometry versions rebuilt from the polygon data, and per state against the union of its lifetime intervals. Deliberate, documented span cuts (recorded in the engine source) are deducted before comparing; anything else that differs is a finding.
+- **No geometry after a fall.** No polygon record may claim a geometry dated after its own state's fall year, and no polygon entry may exist that no state references. Separately, for every fall year, the falling state's geometry minus the union of every other state alive the year after must be empty above the engine's small-fragment floor — otherwise territory is orphaned when the state falls. Orphaned patches are triaged by whether they touch held land (most likely a successor that did not absorb them) or lie remote from every holder (most likely frontier reverting to unclaimed); neither class is filled in by invention.
+- **No label after a fall.** A control span must not run past its state's fall year plus one, and must not start before its founding year. A label is governed by its control span alone: covering a dead state's fill with a successor's fill removes the colour but never the name, so a post-fall label can only be fixed by correcting the span. The same check applies to timeline bands.
+- **No interior bare land.** For every year, every county-level unit must be covered by some state alive that year, or be frontier (its neighbours uncovered too). A county that is uncovered while at least half of the counties bordering it are covered is an interior hole and is a finding, with its year, name, and position. Coverage is constant between consecutive control-boundary years, so evaluating at every boundary year is exactly equivalent to evaluating every year; a sampled run (key years only) is a quick check, never the final sweep.
+- **Labels sit on their own fill.** Every labelled state's anchor (pole of inaccessibility of its largest component, the same definition the renderer uses) must lie inside its own geometry that year, and must not be covered by a state drawn later — verify against the actually rendered fill after draw order, not only against the state's own polygon. Small states whose names do not fit inside are still listed, so their leader-line origins can be reviewed.
+
+The sweep is re-run after every fix, and the build does not proceed while it reports new findings. Its report lists every finding with state, year, and size or position, the run's coverage (sampled or full), and the per-frame checklist below.
+
 ## Workflow and verification
 
 - Build a short trial first (one dense period) and show it to the user before the full video. Do not render the full video until the trial is approved.
 - Verify by LOOKING at rendered frames the way the user sees them. A pixel measurement that says "centred" or "correct" does not count if the eye sees it off-centre or wrong. Read the frames yourself; do not substitute numbers for the viewer's eye.
 - Verify each event's on-screen duration by frame inspection, and verify every map label sits inside its own fill by inspecting the rendered frames at several sampled years.
+
+### Per-frame verification (during rendering)
+
+During rendering, verify frames against this checklist — every frame checked must pass every item; a failure stops the render at that frame, the data is fixed, the full sweep is re-run, and the affected frames are re-rendered and re-checked. Never ship with a known residual.
+
+- **Label set matches the living states.** Every name on the frame belongs to a state alive that year; every state alive that year has a label (in-state or leader-line). No more, no fewer.
+- **Fallen states have neither label nor fill.** A state whose fall year is before the frame's year appears nowhere on the frame; its former territory is either its successor's fill or blank, never a leftover patch of its own colour.
+- **No interior bare land.** No county-sized blank patch sits inside held territory; frontier beyond the settled area stays blank by design.
+- **Label anchors sit on their own fill.** Every in-state label's anchor is inside its own state's geometry that year; every leader line points at its own state's geometry and does not land on a neighbour's fill (unless a documented exception permits it).
+- **Bands match the map.** Each timeline band's colour is the same state's map fill; no state changes colour over its life; states alive together or succeeding one another are clearly different.
+- **Bands start and stop with the state.** A band appears at its state's founding year and ends at its fall year; it never continues past the fall.
+- **Introduction, ruler panel, and highlight agree.** The event text, the ruler panel, and the highlighted states name the same parties (one for a founding, two for a conflict or destruction); all other states are visibly dimmed.
+- **No overlapping labels, no stray lines.** Labels never overlap; leader lines never cross another label or a fixed overlay; border lines appear only on borders, never inside a state's own fill.
+
+Sample every segment's first and last frame at minimum; sample every year in which any territory changes; re-check the frames around every year the sweep flagged, and the founding and fall years of every state. Record each checked frame's year, pass or fail, and findings; a fixed frame is re-rendered and re-checked, never cleared by analogy with another fix.
+
 - When the user points out one error, self-check every analogous case across the whole film to the same standard before reporting the fix — check all drawing sites, all label positions, all adjacent pairs, all segments, not just the one they pointed at. Report what else was found, not only the one fix.
 - A video with known problems does not ship — fix it properly even if it delays delivery. Quality is a hard gate; output frequency is flexible.
 - Do not adopt a technique from a reference video without deciding it explicitly. In particular: do not use an existing commercial track for the music — it was considered and rejected for this format.
